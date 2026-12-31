@@ -3,6 +3,8 @@
 >
 > Documents are kept encrypted: a server decrypts them when they are opened and encrypts them when they are saved. If it can not, the operation fails and the original file is not changed.
 > The code is in [ChromiumBasedEditors/lib/src/protect](ChromiumBasedEditors/lib/src/protect); the server is set in `protect.ini`, see [protect.ini.example](ChromiumBasedEditors/lib/src/protect/protect.ini.example). Only Windows is implemented.
+>
+> Spelling: Korean words are always checked with the Korean dictionary, whatever language the document gives them.
 
 [![License](https://img.shields.io/badge/License-GNU%20AGPL%20V3-green.svg?style=flat)](https://www.gnu.org/licenses/agpl-3.0.en.html) ![Platforms Windows | macOS | Linux](https://img.shields.io/badge/Platforms-Window%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat)
 

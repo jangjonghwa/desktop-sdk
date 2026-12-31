@@ -542,7 +542,7 @@ public:
 
 				bIsFirst = false;
 
-				int nNewLang = *iLangs;
+				int nNewLang = GetWordLanguage(*iWords, *iLangs);
 				if (nNewLang != nCurrentLang)
 				{
 					pCurrent = SetLanguage(nNewLang);
@@ -592,7 +592,7 @@ public:
 
 				bIsFirst = false;
 
-				int nNewLang = *iLangs;
+				int nNewLang = GetWordLanguage(*iWords, *iLangs);
 				if (nNewLang != nCurrentLang)
 				{
 					pCurrent = SetLanguage(nNewLang);
@@ -663,6 +663,31 @@ public:
 		// in case a huge request comes in
 		if (m_oItem.GetSize() > 100000)
 			m_oItem.Clear();
+	}
+
+	// K-Office fork: Korean words are always checked with the Korean dictionary. Documents often mark
+	// Korean text as English or do not mark it at all, and then every word would be reported as wrong.
+	static bool HasHangul(const std::string& sWord)
+	{
+		for (size_t i = 0; i + 2 < sWord.length(); ++i)
+		{
+			unsigned char c = (unsigned char)sWord[i];
+			if (0xE0 != (c & 0xF0))
+				continue;
+			unsigned int nCode = ((c & 0x0F) << 12) | (((unsigned char)sWord[i + 1] & 0x3F) << 6) | ((unsigned char)sWord[i + 2] & 0x3F);
+			if ((nCode >= 0xAC00 && nCode <= 0xD7A3) || (nCode >= 0x1100 && nCode <= 0x11FF) || (nCode >= 0x3130 && nCode <= 0x318F))
+				return true;
+			i += 2;
+		}
+		return false;
+	}
+
+	int GetWordLanguage(const std::string& sWord, const int& nLang)
+	{
+		const int nKorean = 0x0412;
+		if (nLang != nKorean && HasHangul(sWord) && m_map_dictionaries_files.find(nKorean) != m_map_dictionaries_files.end())
+			return nKorean;
+		return nLang;
 	}
 
 	Hunhandle* SetLanguage(const int& nLang)
