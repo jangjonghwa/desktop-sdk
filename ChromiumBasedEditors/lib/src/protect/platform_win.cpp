@@ -84,7 +84,7 @@ namespace NSProtect { namespace Platform
 		bool ok = true; size_t i = 0;
 		while (ok && i < s.size()) { DWORD k = 0; ok = WriteFile(f, &s[i], (DWORD)(s.size() - i), &k, nullptr) && k; i += k; }
 		ok = FlushFileBuffers(f) && ok; CloseHandle(f);
-		ok = ok && (ReplaceFileW(to.c_str(), t.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr) || MoveFileExW(t.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING));
+		ok = ok && MoveFileExW(t.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
 		if (!ok) DeleteFileW(t.c_str());
 		return ok;
 	}

@@ -39,20 +39,6 @@ jobs:
           ref: ${{ env.CORE_REF }}
           path: core
           persist-credentials: false
-          sparse-checkout: |
-            Common
-            DesktopEditor
-            DjVuFile
-            DocxRenderer
-            HtmlRenderer
-            MsBinaryFile
-            OFDFile
-            OOXML
-            OfficeCryptReader
-            OfficeUtils
-            PdfFile
-            UnicodeConverter
-            XpsFile
 
       - name: Compiler environment
         run: |
@@ -117,8 +103,10 @@ jobs:
           $env:DEST_MAKEFILE_NAME = "./Makefile.win_64"
           qmake -nocache (Split-Path $Pro -Leaf) "CONFIG+=desktop release libvlc disable_precompiled_header"
           if ($LASTEXITCODE) { exit 1 }
-          jom /NOLOGO /F Makefile.win_64
-          $code = $LASTEXITCODE; Pop-Location; exit $code
+          jom /NOLOGO /K /F Makefile.win_64 2>&1 | Tee-Object "$env:RUNNER_TEMP/build.log"
+          $code = $LASTEXITCODE; Pop-Location
+          if ($code) { Write-Host "===== errors"; Select-String -Path "$env:RUNNER_TEMP/build.log" -Pattern "error [A-Z]+\d+|unresolved external" | ForEach-Object Line | Select-Object -Unique -First 60 }
+          exit $code
           '@ | Set-Content "$env:RUNNER_TEMP/build.ps1"
 
       - name: cryptopp
@@ -139,6 +127,10 @@ jobs:
           Copy-Item core/build/lib/win_64/ascdocumentscore.dll out/
           Copy-Item (Get-ChildItem desktop-apps/win-linux -Recurse -Filter DesktopEditors.exe | Select-Object -First 1).FullName out/editors.exe
           Copy-Item (Get-ChildItem desktop-apps/win-linux/extras/projicons -Recurse -Filter projicons.exe | Select-Object -First 1).FullName out/DesktopEditors.exe
+          # the C++ runtime, so that nothing has to be installed as administrator
+          New-Item -ItemType Directory out/crt | Out-Null
+          $crt = Get-ChildItem "$env:VCINSTALLDIR/Redist/MSVC" -Recurse -Directory -Filter "Microsoft.VC*.CRT" | Where-Object { $_.FullName -match '\\x64\\' -and $_.FullName -notmatch 'debug|onecore' } | Sort-Object FullName | Select-Object -Last 1
+          Copy-Item "$($crt.FullName)/*.dll" out/crt/; Write-Host "runtime: $($crt.FullName)"
           # every function the unchanged programs take from the library must still be there
           function Exports($f) { & dumpbin /nologo /exports $f | ForEach-Object { if ($_ -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+(\S+)') { $Matches[1] } } }
           $new = [System.Collections.Generic.HashSet[string]]::new([string[]](Exports out/ascdocumentscore.dll))
