@@ -52,6 +52,12 @@ namespace NSProtect
 	// fRun starts the converter with the given parameters file and returns its code.
 	int Convert(const std::wstring& sParamsFile, bool bIsUserFile, const std::function<int(const std::wstring&)>& fRun);
 
+	// A document that was opened from a protected file is only saved in its own format or as PDF
+	// (doc, xls and ppt also as docx, xlsx and pptx). sSource is the opened file, sWorkDir its working
+	// folder, which remembers the format when the opened file is gone. Always true for other documents.
+	bool IsAllowedFormat(const std::wstring& sSource, const std::wstring& sWorkDir, int nFormat);
+	void ReportFormatBlocked(const std::wstring& sSource);
+
 	// Images have no protected form, so they are not saved.
 	void ReportImageBlocked();
 

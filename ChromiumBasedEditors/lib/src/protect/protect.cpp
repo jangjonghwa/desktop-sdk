@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
+#include <thread>
 
 namespace NSProtect
 {
@@ -228,10 +229,50 @@ namespace NSProtect
 	bool Encrypt(const std::wstring& sFrom, const std::wstring& sTo, const std::wstring& sName) { return Process("encrypt", sFrom, sTo, BaseName(sName)); }
 	bool Decrypt(const std::wstring& sFrom, const std::wstring& sTo, const std::wstring& sName) { return Process("decrypt", sFrom, sTo, BaseName(sName)); }
 
+	// ---------------------------------------------------------------- allowed formats
+
+	static const wchar_t* const ORIGIN = L"/protected.info"; // extension of the protected file a working folder belongs to
+
+	static bool IsSameFormat(const std::wstring& sFrom, const std::wstring& sTo)
+	{
+		return sTo == L"pdf" || sFrom == sTo || (sFrom == L"doc" && sTo == L"docx") || (sFrom == L"xls" && sTo == L"xlsx") || (sFrom == L"ppt" && sTo == L"pptx");
+	}
+	static std::wstring FormatExtension(int nFormat)
+	{
+		for (const CFormat& f : FORMATS) if (f.Id == nFormat) return f.Ext;
+		return L"";
+	}
+	static void SetOrigin(const std::wstring& sWorkDir, const std::wstring& sExt) { if (Under(sWorkDir + ORIGIN, g_sRecoverDir)) Platform::Write(sWorkDir + ORIGIN, ToUtf8(sExt)); }
+
+	bool IsAllowedFormat(const std::wstring& sSource, const std::wstring& sWorkDir, int nFormat)
+	{
+		std::string s; const bool bKnown = !sWorkDir.empty() && Platform::Read(sWorkDir + ORIGIN, s) && !s.empty();
+		std::wstring sExt = FromUtf8(s);
+		if (IsProtected(sSource))
+		{
+			// a new document that has been saved since it was opened is protected too
+			if (sExt != Extension(sSource)) SetOrigin(sWorkDir, Extension(sSource));
+			sExt = Extension(sSource);
+		}
+		else if (!bKnown) return true;
+		return IsSameFormat(sExt, FormatExtension(nFormat));
+	}
+	void ReportFormatBlocked(const std::wstring& sSource)
+	{
+		std::wstring e = Extension(sSource); if (e == L"doc" || e == L"ppt") e += L"x";
+		const std::wstring sText = L"암호화된 문서는 원래 형식(" + e + L")과 PDF로만 저장할 수 있습니다.";
+		std::thread([sText] { Platform::ShowError(L"저장하지 않았습니다", sText); }).detach(); // must not block the thread of the window
+	}
+
 	bool Copy(const std::wstring& sFrom, const std::wstring& sTo)
 	{
 		const bool bToWork = IsWorkFile(sTo);
-		if (bToWork && IsProtected(sFrom)) return Decrypt(sFrom, sTo, sFrom);
+		if (bToWork && IsProtected(sFrom))
+		{
+			if (!Decrypt(sFrom, sTo, sFrom)) return false;
+			SetOrigin(sTo.substr(0, sTo.find_last_of(L"/\\")), Extension(sFrom));
+			return true;
+		}
 		if (!bToWork && IsWorkFile(sFrom) && !IsProtected(sFrom)) return Encrypt(sFrom, sTo, sTo);
 		return Platform::CopyFile(sFrom, sTo);
 	}
@@ -282,6 +323,7 @@ namespace NSProtect
 
 		const int nFormat = (int)wcstol(p.Get("m_nFormatTo").c_str(), nullptr, 10);
 		if (bUser && (nFormat & FORMAT_IMAGE)) { ReportImageBlocked(); return ERROR_CONVERT; }
+		if (bUser && bLocked && !IsSameFormat(Extension(sFrom), FormatExtension(nFormat))) { ReportFormatBlocked(sFrom); return ERROR_CONVERT; }
 
 		const std::wstring d = Platform::MakePrivateDir(); if (d.empty()) return ERROR_CONVERT;
 		const std::wstring sIn = d + L"/in-" + BaseName(sFrom), sOut = d + L"/out", sParams = d + L"/params.xml";

@@ -1660,7 +1660,20 @@ public:
 		}
 	}
 
+	// a protected document is only saved in its own format or as PDF
+	bool LocalFile_IsAllowedFormat(int nFormat)
+	{
+		return NSProtect::IsAllowedFormat(m_oLocalInfo.m_oInfo.m_sFileSrc, m_oLocalInfo.m_oInfo.m_sRecoveryDir, nFormat);
+	}
+
 	void LocalFile_GetSupportSaveFormats(std::vector<int>& arFormats)
+	{
+		LocalFile_GetAllSaveFormats(arFormats);
+		for (std::vector<int>::iterator iter = arFormats.begin(); iter != arFormats.end();)
+			iter = LocalFile_IsAllowedFormat(*iter) ? iter + 1 : arFormats.erase(iter);
+	}
+
+	void LocalFile_GetAllSaveFormats(std::vector<int>& arFormats)
 	{
 		// в какие форматы можно сохранить текущий документ
 		bool bEncryption = (GetViewCryptoMode() != 0) ? true : false;
@@ -3277,6 +3290,13 @@ public:
 			m_pParent->m_pInternal->m_oLocalInfo.m_oInfo.m_sDocumentInfo = sDocInfo;
 			m_pParent->m_pInternal->m_oLocalInfo.m_oInfo.m_sSaveJsonParams = sSaveParams;
 
+			if (bIsNeedSaveDialog && nSaveFileType != 0 && !m_pParent->m_pInternal->LocalFile_IsAllowedFormat(nSaveFileType))
+			{
+				NSProtect::ReportFormatBlocked(m_pParent->m_pInternal->m_oLocalInfo.m_oInfo.m_sFileSrc);
+				m_pParent->m_pInternal->LocalFile_SaveEnd(ASC_CONSTANT_CANCEL_SAVE);
+				return true;
+			}
+
 			if (bIsNeedSaveDialog)
 			{
 				NSEditorApi::CAscCefMenuEvent* pEvent = m_pParent->CreateCefEvent(ASC_MENU_EVENT_TYPE_CEF_LOCALFILE_SAVE);
@@ -4101,6 +4121,14 @@ public:
 		{
 			int nFormat = args->GetInt(0);
 			std::string sParams = args->GetString(1);
+
+			if (!m_pParent->m_pInternal->LocalFile_IsAllowedFormat(nFormat))
+			{
+				NSProtect::ReportFormatBlocked(m_pParent->m_pInternal->m_oLocalInfo.m_oInfo.m_sFileSrc);
+				m_pParent->m_pInternal->m_nCryptoDownloadAsFormat = nFormat;
+				m_pParent->m_pInternal->OnFileConvertFromEditor(0);
+				return true;
+			}
 
 			NSEditorApi::CAscCefMenuEvent* pEvent = m_pParent->CreateCefEvent(ASC_MENU_EVENT_TYPE_CEF_LOCALFILE_SAVE);
 			NSEditorApi::CAscLocalSaveFileDialog* pData = new NSEditorApi::CAscLocalSaveFileDialog();
@@ -7695,6 +7723,13 @@ void CCefView::Apply(NSEditorApi::CAscMenuEvent* pEvent)
 		NSEditorApi::CAscLocalSaveFileDialog* pData = (NSEditorApi::CAscLocalSaveFileDialog*)pEvent->m_pData;
 		std::wstring sPath = pData->get_Path();
 		m_pInternal->m_bIsSavingDialog = false;
+
+		// whatever the dialog returned
+		if (!sPath.empty() && !m_pInternal->LocalFile_IsAllowedFormat(m_pInternal->m_nCryptoDownloadAsFormat > 0 ? m_pInternal->m_nCryptoDownloadAsFormat : pData->get_FileType()))
+		{
+			NSProtect::ReportFormatBlocked(m_pInternal->m_oLocalInfo.m_oInfo.m_sFileSrc);
+			sPath = L"";
+		}
 
 		if (m_pInternal->m_nCryptoDownloadAsFormat > 0)
 		{
