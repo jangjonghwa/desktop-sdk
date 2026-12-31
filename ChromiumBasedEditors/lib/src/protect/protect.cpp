@@ -111,8 +111,8 @@ namespace NSProtect
 	{
 		size_t i = sFile.find_last_of(L"/\\");
 		if (sDir.empty() || i == std::wstring::npos) return false;
-		std::wstring a = Platform::Normalize(sFile.substr(0, i)) + L"/", b = Platform::Normalize(sDir) + L"/";
-		return 0 == a.compare(0, b.size(), b);
+		const std::wstring a = Platform::Normalize(sFile.substr(0, i)), b = Platform::Normalize(sDir);
+		return !b.empty() && 0 == a.compare(0, b.size(), b) && (a.size() == b.size() || a[b.size()] == L'/' || a[b.size()] == L'\\');
 	}
 	bool IsWorkFile(const std::wstring& sFile) { return Under(sFile, g_sDataDir) || Under(sFile, g_sRecoverDir) || Under(sFile, Platform::TempDir()); }
 

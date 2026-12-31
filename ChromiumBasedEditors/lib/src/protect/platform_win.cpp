@@ -149,7 +149,7 @@ namespace NSProtect { namespace Platform
 	enum { ID_USER = 101, ID_PASS, ID_NOTE, ID_TEXT, ID_L1, ID_L2 };
 	struct CLoginWindow
 	{
-		const CConfig& Config; ILogin* Login; HWND Wnd = nullptr; HFONT Font = nullptr; int Dpi = 96; bool Ok = false, Busy = false; std::string User, Pass; std::wstring Error;
+		const CConfig& Config; ILogin* Login; HWND Wnd = nullptr, Focus = nullptr; HFONT Font = nullptr; int Dpi = 96; bool Ok = false, Busy = false; std::string User, Pass; std::wstring Error;
 		CLoginWindow(const CConfig& c, ILogin* l) : Config(c), Login(l) {}
 		int S(int v) const { return MulDiv(v, Dpi, 96); }
 		HWND Add(const wchar_t* sClass, const wchar_t* sText, DWORD nStyle, DWORD nEx, int nId) { HWND h = CreateWindowExW(nEx, sClass, sText, WS_CHILD | WS_VISIBLE | nStyle, 0, 0, 0, 0, Wnd, (HMENU)(INT_PTR)nId, Module(), nullptr); SendMessageW(h, WM_SETFONT, (WPARAM)Font, FALSE); return h; }
@@ -180,7 +180,7 @@ namespace NSProtect { namespace Platform
 			if (!Pass.empty()) SecureZeroMemory(&Pass[0], Pass.size());
 			Pass.clear(); Enable(true);
 			if (Error.empty()) { std::wstring u = Wide(User); RegSetKeyValueW(HKEY_CURRENT_USER, KEY, L"Uid", REG_SZ, u.c_str(), (DWORD)((u.size() + 1) * sizeof(wchar_t))); Ok = true; DestroyWindow(Wnd); return; }
-			SetDlgItemTextW(Wnd, ID_NOTE, Error.c_str()); SetDlgItemTextW(Wnd, ID_PASS, L""); Layout(); SetFocus(GetDlgItem(Wnd, ID_PASS));
+			SetDlgItemTextW(Wnd, ID_NOTE, Error.c_str()); SetDlgItemTextW(Wnd, ID_PASS, L""); Layout(); Focus = GetDlgItem(Wnd, ID_PASS); SetFocus(Focus);
 		}
 		static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM a, LPARAM b)
 		{
@@ -188,6 +188,8 @@ namespace NSProtect { namespace Platform
 			if (t) switch (m)
 			{
 			case WM_COMMAND: if (LOWORD(a) == IDOK && !t->Busy) t->Start(); else if (LOWORD(a) == IDCANCEL && !t->Busy) DestroyWindow(w); return 0;
+			// DefWindowProc would leave the focus on the window itself after switching back from another program
+			case WM_ACTIVATE: if (LOWORD(a) == WA_INACTIVE) { HWND f = GetFocus(); if (f && IsChild(w, f)) t->Focus = f; } else if (t->Focus) SetFocus(t->Focus); return 0;
 			case WM_CLOSE: if (!t->Busy) DestroyWindow(w); return 0;
 			case WM_APP: t->Done(); return 0;
 			case WM_CTLCOLORSTATIC: SetTextColor((HDC)a, (HWND)b == GetDlgItem(w, ID_NOTE) ? RGB(178, 34, 34) : GetSysColor(COLOR_WINDOWTEXT)); SetBkMode((HDC)a, TRANSPARENT); return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
@@ -210,7 +212,7 @@ namespace NSProtect { namespace Platform
 		t.Add(L"STATIC", L"사번", 0, 0, ID_L1); HWND u = t.Add(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, ID_USER); t.Add(L"STATIC", L"비밀번호", 0, 0, ID_L2); HWND p = t.Add(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, WS_EX_CLIENTEDGE, ID_PASS);
 		t.Add(L"BUTTON", L"로그인", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, IDOK); t.Add(L"BUTTON", L"취소", WS_TABSTOP, 0, IDCANCEL);
 		wchar_t b[128] = L""; DWORD s = sizeof b; RegGetValueW(HKEY_CURRENT_USER, KEY, L"Uid", RRF_RT_REG_SZ, nullptr, b, &s); SetWindowTextW(u, b);
-		t.Layout(); ShowWindow(t.Wnd, SW_SHOW); SetForegroundWindow(t.Wnd); SetFocus(b[0] ? p : u);
+		t.Layout(); ShowWindow(t.Wnd, SW_SHOW); SetForegroundWindow(t.Wnd); t.Focus = b[0] ? p : u; SetFocus(t.Focus);
 		MSG g; while (t.Wnd && GetMessageW(&g, nullptr, 0, 0) > 0) if (!t.Wnd || !IsDialogMessageW(t.Wnd, &g)) { TranslateMessage(&g); DispatchMessageW(&g); }
 		DeleteObject(t.Font); return t.Ok;
 	}
