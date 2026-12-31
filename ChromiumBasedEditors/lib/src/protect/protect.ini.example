@@ -1,0 +1,15 @@
+# Copy to protect.ini and put it next to ascdocumentscore.dll. UTF-8.
+# Without this file documents can not be saved.
+
+# Address of the server that encrypts and decrypts
+server = https://office.example.com
+# <api>/encrypt?name=... and <api>/decrypt?name=... : POST, the file as the body, the result as the answer
+api = /api
+# POST uid, pw as a form: answers 302 and sets the session cookie
+login = /login
+# Beginning of the name of the session cookie
+cookie = session
+# First bytes of a protected file
+magic = EXAMPLE
+# Name shown in the login window
+name = K-Office

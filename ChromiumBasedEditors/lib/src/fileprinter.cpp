@@ -39,6 +39,7 @@
 #include "../../../../core/PdfFile/PdfFile.h"
 #include "../../../../core/DesktopEditor/graphics/ImageFilesCache.h"
 #include "../../../../core/DesktopEditor/graphics/pro/Graphics.h"
+#include "./protect/protect.h"
 
 CPrintData::CPrintData()
 {
@@ -1004,9 +1005,12 @@ DWORD CCloudPDFSaver::ThreadProc()
 		NSFile::CFileBinary::Remove(sTempDir);
 	NSDirectory::CreateDirectory(sTempDir);
 
+	int nError = 80; // AVS_FILEUTILS_ERROR_CONVERT
+
 	if (m_nOutputFormat == AVS_OFFICESTUDIO_FILE_CROSSPLATFORM_PDF ||
 		m_nOutputFormat == AVS_OFFICESTUDIO_FILE_CROSSPLATFORM_PDFA)
 	{
+		NSProtect::CTempFile oPlain;
 		if (m_sPdfFileSrc.empty())
 		{
 			CPdfFile oPdfFile(m_oPrintData.m_pApplicationFonts);
@@ -1018,15 +1022,25 @@ DWORD CCloudPDFSaver::ThreadProc()
 
 			NSOnlineOfficeBinToPdf::ConvertBufferToRenderer(m_pData, m_nDataLen, &oCorrector);
 
-			oPdfFile.SaveToFile(m_sOutputFileName);
+			if (!oPlain.Path().empty())
+				oPdfFile.SaveToFile(oPlain.Path());
 		}
 		else
 		{
-			GetResultPdf(m_sOutputFileName, sTempDir);
+			if (!oPlain.Path().empty())
+				GetResultPdf(oPlain.Path(), sTempDir);
 		}
+
+		if (!oPlain.Path().empty() && NSProtect::Encrypt(oPlain.Path(), m_sOutputFileName, L"document.pdf"))
+			nError = 0;
+	}
+	else if (!NSProtect::IsWorkFile(m_sOutputFileName))
+	{
+		NSProtect::ReportImageBlocked();
 	}
 	else
 	{
+		nError = 0;
 		NSDirectory::CreateDirectory(m_sOutputFileName);
 
 		COfficeFileFormatChecker oChecker;
@@ -1123,6 +1137,6 @@ DWORD CCloudPDFSaver::ThreadProc()
 	NSDirectory::DeleteDirectory(sTempDir);
 
 	m_bRunThread = FALSE;
-	m_pEvents->OnFileConvertFromEditor(0, L"");
+	m_pEvents->OnFileConvertFromEditor(nError, L"");
 	return 0;
 }

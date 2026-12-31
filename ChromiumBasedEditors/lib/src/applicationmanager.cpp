@@ -878,6 +878,8 @@ void CAscApplicationManager::SetApplication(CApplicationCEF* pApp)
 	// create all the folders if needed
 	if (!NSDirectory::Exists(m_oSettings.recover_path))
 		NSDirectory::CreateDirectories(m_oSettings.recover_path);
+
+	NSProtect::Init(m_oSettings.app_data_path, m_oSettings.recover_path);
 }
 
 void CAscApplicationManager::SetDebugInfoSupport(bool bIsSupport)

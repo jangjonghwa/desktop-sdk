@@ -1,0 +1,157 @@
+# Builds the changed parts of K-Office Desktop for Windows x64: ascdocumentscore.dll, editors.exe and DesktopEditors.exe.
+# Everything else is taken unchanged from the release of ONLYOFFICE Desktop Editors with the same version.
+name: Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [koffice]
+permissions:
+  contents: read
+concurrency:
+  group: windows
+  cancel-in-progress: true
+env:
+  CORE_REF: v10.0.0.169
+  RELEASE_URL: https://github.com/ONLYOFFICE/DesktopEditors/releases/download/v10.0.0/DesktopEditors_x64.zip
+  PRODUCT_VERSION: 10.0.0
+  BUILD_NUMBER: 169
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: desktop-sdk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/desktop-apps
+          ref: koffice
+          path: desktop-apps
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ONLYOFFICE/core
+          ref: ${{ env.CORE_REF }}
+          path: core
+          persist-credentials: false
+          sparse-checkout: |
+            Common
+            DesktopEditor
+            DjVuFile
+            DocxRenderer
+            HtmlRenderer
+            MsBinaryFile
+            OFDFile
+            OOXML
+            OfficeCryptReader
+            OfficeUtils
+            PdfFile
+            UnicodeConverter
+            XpsFile
+
+      - name: Compiler environment
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $sets = (Get-ChildItem "$vs\VC\Tools\MSVC").Name
+          Write-Host "toolsets: $sets"
+          $set = $sets | Where-Object { $_ -like "14.29*" -and (Test-Path "$vs\VC\Tools\MSVC\$_\bin\Hostx64\x64\cl.exe") } | Select-Object -First 1
+          $ver = if ($set) { "14.29" } else { "14" }
+          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64 -vcvars_ver=$ver && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and [Environment]::GetEnvironmentVariable($Matches[1]) -cne $Matches[2]) { Add-Content $env:GITHUB_ENV "$($Matches[1])=$($Matches[2])" }
+          }
+          Write-Host "using $ver"
+
+      - name: Qt
+        run: |
+          pip install --quiet aqtinstall==3.3.0
+          python -m aqt install-qt windows desktop 5.15.2 win64_msvc2019_64 --outputdir "$env:RUNNER_TEMP\Qt" --archives qtbase qtsvg qttools
+          "$env:RUNNER_TEMP\Qt\5.15.2\msvc2019_64\bin" | Add-Content $env:GITHUB_PATH
+
+      - name: Libraries
+        run: |
+          $ErrorActionPreference = "Stop"
+          $t = $env:RUNNER_TEMP; $p = "core/Common/3dParty"
+          curl.exe -fsSL --retry 3 -o "$t/app.zip" $env:RELEASE_URL
+          7z x "$t/app.zip" "-o$t/app" -y | Out-Null; Remove-Item "$t/app.zip"
+          $app = (Get-ChildItem "$t/app" -Recurse -Filter ascdocumentscore.dll | Select-Object -First 1).DirectoryName
+          "APP=$app" | Add-Content $env:GITHUB_ENV
+          $v = (Get-Item "$app/editors.exe").VersionInfo.FileVersion; Write-Host "released version: $v"
+          if (($v -replace '[, ]+', '.') -notlike "10.0.0.169*") { throw "unexpected version $v" }
+
+          $lib = "core/build/lib/win_64"
+          ./desktop-sdk/.github/scripts/make-import-libs.ps1 -App $app -Out $lib
+          New-Item -ItemType Directory -Force "$p/cef/win_64/build", "$p/icu/win_64/build", "$p/icu/win_64/icu", "$p/boost/build/win_64/lib" | Out-Null
+          Move-Item "$lib/libcef.lib" "$p/cef/win_64/build/"; Move-Item "$lib/icuuc.lib" "$p/icu/win_64/build/"
+
+          curl.exe -fsSL --retry 3 -o "$t/icu.zip" https://github.com/unicode-org/icu/releases/download/release-74-2/icu4c-74_2-Win64-MSVC2019.zip
+          7z x "$t/icu.zip" "-o$t/icu" -y | Out-Null
+          Get-ChildItem "$t/icu" -Filter *.zip -Recurse | ForEach-Object { 7z x $_.FullName "-o$t/icu" -y | Out-Null }
+          $inc = (Get-ChildItem "$t/icu" -Recurse -Directory -Filter unicode | Select-Object -First 1).Parent.FullName
+          Copy-Item $inc "$p/icu/win_64/icu/include" -Recurse
+
+          foreach ($n in "boost", "boost_regex-vc142", "boost_system-vc142", "boost_filesystem-vc142") {
+            curl.exe -fsSL --retry 3 -o "$t/$n.zip" "https://api.nuget.org/v3-flatcontainer/$n/1.72.0/$n.1.72.0.nupkg"
+            7z x "$t/$n.zip" "-o$t/nuget/$n" -y | Out-Null
+          }
+          Copy-Item "$t/nuget/boost/lib/native/include" "$p/boost/build/win_64/include" -Recurse
+          Get-ChildItem "$t/nuget" -Recurse -Filter "libboost_*-vc142-mt-x64-1_72.lib" | Copy-Item -Destination "$p/boost/build/win_64/lib"
+          Get-ChildItem "$p/boost/build/win_64/lib" | ForEach-Object Name
+
+          git clone -q https://github.com/hunspell/hunspell.git "$p/hunspell/hunspell"
+          git -C "$p/hunspell/hunspell" checkout -q (Get-Content "$p/hunspell/HEAD" -TotalCount 1).Trim()
+
+          curl.exe -fsSL --retry 3 -o "$t/jom.zip" https://download.qt.io/official_releases/jom/jom.zip
+          7z x "$t/jom.zip" "-o$t/jom" -y | Out-Null
+          "$t/jom" | Add-Content $env:GITHUB_PATH
+
+      - name: Build script
+        run: |
+          @'
+          param([string]$Pro)
+          $dir = Split-Path $Pro; Push-Location $dir
+          $env:DEST_MAKEFILE_NAME = "./Makefile.win_64"
+          qmake -nocache (Split-Path $Pro -Leaf) "CONFIG+=desktop release libvlc disable_precompiled_header"
+          if ($LASTEXITCODE) { exit 1 }
+          jom /NOLOGO /F Makefile.win_64
+          $code = $LASTEXITCODE; Pop-Location; exit $code
+          '@ | Set-Content "$env:RUNNER_TEMP/build.ps1"
+
+      - name: cryptopp
+        run: '& "$env:RUNNER_TEMP/build.ps1" core/Common/3dParty/cryptopp/project/cryptopp.pro'
+      - name: cfcpp
+        run: '& "$env:RUNNER_TEMP/build.ps1" core/Common/cfcpp/cfcpp.pro'
+      - name: ascdocumentscore
+        run: '& "$env:RUNNER_TEMP/build.ps1" desktop-sdk/ChromiumBasedEditors/lib/ascdocumentscore.pro'
+      - name: editors
+        run: '& "$env:RUNNER_TEMP/build.ps1" desktop-apps/win-linux/ASCDocumentEditor.pro'
+      - name: launcher
+        run: '& "$env:RUNNER_TEMP/build.ps1" desktop-apps/win-linux/extras/projicons/ProjIcons.pro'
+
+      - name: Collect
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item core/build/lib/win_64/ascdocumentscore.dll out/
+          Copy-Item (Get-ChildItem desktop-apps/win-linux -Recurse -Filter DesktopEditors.exe | Select-Object -First 1).FullName out/editors.exe
+          Copy-Item (Get-ChildItem desktop-apps/win-linux/extras/projicons -Recurse -Filter projicons.exe | Select-Object -First 1).FullName out/DesktopEditors.exe
+          # every function the unchanged programs take from the library must still be there
+          function Exports($f) { & dumpbin /nologo /exports $f | ForEach-Object { if ($_ -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+(\S+)') { $Matches[1] } } }
+          $new = [System.Collections.Generic.HashSet[string]]::new([string[]](Exports out/ascdocumentscore.dll))
+          $lost = Exports "$env:APP/ascdocumentscore.dll" | Where-Object { -not $new.Contains($_) }
+          Write-Host "exports: $($new.Count), missing: $(@($lost).Count)"; $lost | Select-Object -First 40
+          foreach ($f in "editors_helper.exe", "qtascdocumentscore.dll") {
+            $bad = & dumpbin /nologo /imports:ascdocumentscore.dll "$env:APP/$f" | ForEach-Object { if ($_ -match '\s(\?\S+)\s*$') { $Matches[1] } } | Where-Object { -not $new.Contains($_) }
+            if ($bad) { $bad; throw "$f needs functions that are missing" }
+          }
+          @("desktop-sdk $(git -C desktop-sdk rev-parse HEAD)", "desktop-apps $(git -C desktop-apps rev-parse HEAD)", "core $(git -C core rev-parse HEAD)", "release $env:RELEASE_URL", "toolset $env:VCToolsVersion") | Set-Content out/build.txt
+          Get-Content out/build.txt; Get-ChildItem out | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koffice-windows-x64
+          path: out
+          if-no-files-found: error

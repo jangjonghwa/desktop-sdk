@@ -90,6 +90,8 @@ HEADERS += \
     $$PWD/src/cefwrapper/client_scheme.h \
     $$PWD/src/fileconverter.h \
     $$PWD/src/x2t.h \
+    $$PWD/src/protect/protect.h \
+    $$PWD/src/protect/platform.h \
     $$PWD/src/templatesmanager.h \
     $$PWD/src/cefwrapper/client_resource_handler_async.h \
     $$PWD/src/window_handle.h
@@ -127,7 +129,8 @@ SOURCES += \
     $$PWD/src/fileprinter.cpp \
     $$PWD/src/crypto_mode.cpp \
     $$PWD/src/keychain.cpp \
-    $$PWD/src/filelocker.cpp
+    $$PWD/src/filelocker.cpp \
+    $$PWD/src/protect/protect.cpp
 
 !core_mac {
 SOURCES += \
@@ -186,8 +189,10 @@ SOURCES += \
 core_windows {
 
 SOURCES += \
-    $$PWD/src/cefwrapper/monitor_info.cpp
+    $$PWD/src/cefwrapper/monitor_info.cpp \
+    $$PWD/src/protect/platform_win.cpp
 
+    LIBS += -lwinhttp -lcrypt32 -luser32 -lgdi32 -ladvapi32
 }
 
 !core_mac {

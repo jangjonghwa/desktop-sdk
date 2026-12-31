@@ -3401,7 +3401,9 @@ public:
 			}
 
 			NSOOXMLPassword::COOXMLZipDirectory oZIP(m_pParent->GetAppManager());
-			oZIP.Open(sFile, sPassword);
+			oZIP.m_bIsUserFile = true;
+			if (0 != oZIP.Open(sFile, sPassword))
+				return true;
 
 			std::wstring sUnzipDir = oZIP.GetDirectory();
 
@@ -3467,7 +3469,9 @@ public:
 			std::wstring sPassword = m_pParent->m_pInternal->m_oLocalInfo.m_oInfo.m_sPassword;
 
 			NSOOXMLPassword::COOXMLZipDirectory oZIP(m_pParent->GetAppManager());
-			oZIP.Open(sFile, sPassword);
+			oZIP.m_bIsUserFile = true;
+			if (0 != oZIP.Open(sFile, sPassword))
+				return true;
 
 			std::wstring sUnzipDir = oZIP.GetDirectory();
 

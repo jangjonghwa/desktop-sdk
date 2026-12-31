@@ -45,10 +45,11 @@
 #include "../include/applicationmanager.h"
 #include "../../../../core/DesktopEditor/common/File.h"
 #include "../../../../core/DesktopEditor/common/StringBuilder.h"
+#include "./protect/protect.h"
 
 namespace NSX2T
 {
-	static int Convert(const std::wstring& sConverterPath, const std::wstring sXmlPath, CAscApplicationManager* pManager, bool bIsLoggingErrors = false)
+	static int RunConverter(const std::wstring& sConverterPath, const std::wstring sXmlPath, CAscApplicationManager* pManager, bool bIsLoggingErrors = false)
 	{
 		int nReturnCode = 0;
 		std::wstring sConverterExe = sConverterPath;
@@ -204,6 +205,14 @@ namespace NSX2T
 		}
 
 		return nReturnCode;
+	}
+
+	// bIsUserFile: the result is given to the user, even if it is written to a temporary folder first
+	static int Convert(const std::wstring& sConverterPath, const std::wstring sXmlPath, CAscApplicationManager* pManager, bool bIsLoggingErrors = false, bool bIsUserFile = false)
+	{
+		return NSProtect::Convert(sXmlPath, bIsUserFile, [&](const std::wstring& sParams) {
+			return RunConverter(sConverterPath, sParams, pManager, bIsLoggingErrors);
+		});
 	}
 }
 

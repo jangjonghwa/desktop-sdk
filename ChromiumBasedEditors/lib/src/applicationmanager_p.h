@@ -64,6 +64,7 @@
 #include "filelocker.h"
 
 #include "utils.h"
+#include "./protect/protect.h"
 #include "../../../../core/DesktopEditor/xmlsec/src/include/CertificateCommon.h"
 #include "templatesmanager.h"
 
@@ -647,6 +648,10 @@ namespace NSSystem
 			DWORD nSection = 10 * 1024 * 1024;
 			DWORD nFileSize = 0;
 
+			// the last step before the document of the user: plain text never goes further
+			if (!NSProtect::IsProtected(sFile))
+				return false;
+
 			NSFile::CFileBinary oFile;
 			if (!oFile.OpenFile(sFile))
 				return false;
@@ -938,6 +943,12 @@ public:
 public:
 	bool isOfficeFile2(const std::wstring& fileName, bool isCheckLocal = false)
 	{
+		if (NSProtect::IsProtected(fileName))
+		{
+			this->nFileType = this->nFileType2 = NSProtect::GetFormat(fileName);
+			return 0 != this->nFileType;
+		}
+
 		// check empty file!!!
 		NSFile::CFileBinary oFile;
 		if (oFile.OpenFile(fileName))

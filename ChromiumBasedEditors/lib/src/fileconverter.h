@@ -192,6 +192,7 @@ namespace NSOOXMLPassword
 
 	public:
 		NSSystem::CLocalFileLocker* m_pLocker;
+		bool m_bIsUserFile; // the document of the user, not a working copy
 
 	public:
 
@@ -199,6 +200,7 @@ namespace NSOOXMLPassword
 		{
 			m_pManager = pManager;
 			m_pLocker = NULL;
+			m_bIsUserFile = false;
 		}
 
 		int Open(const std::wstring& sFile, const std::wstring& sPassword)
@@ -244,6 +246,17 @@ namespace NSOOXMLPassword
 				int nReturnCode = NSX2T::Convert(sConverterExe, sTempFileXml, m_pManager);
 
 				NSFile::CFileBinary::Remove(sTempFileXml);
+
+				if (0 != nReturnCode)
+					return 1;
+			}
+
+			NSProtect::CTempFile oDecrypted;
+			if (NSProtect::IsProtected(sTempFile))
+			{
+				if (oDecrypted.Path().empty() || !NSProtect::Decrypt(sTempFile, oDecrypted.Path(), m_sFile))
+					return 1;
+				sTempFile = oDecrypted.Path();
 			}
 
 			m_sDirectory = NSDirectory::CreateDirectoryWithUniqueName(NSDirectory::GetTempPath());
@@ -266,8 +279,11 @@ namespace NSOOXMLPassword
 				return 0;
 			}
 
+			// the document of the user is always built in a temporary file and encrypted there
+			const bool bIsTemp = m_pLocker || m_bIsUserFile;
+
 			std::wstring sLockerSavedPath;
-			if (m_pLocker)
+			if (bIsTemp)
 			{
 				sLockerSavedPath = NSFile::CFileBinary::CreateTempFileWithUniqueName(NSDirectory::GetTempPath(), L"OL");
 				if (NSFile::CFileBinary::Exists(sLockerSavedPath))
@@ -280,15 +296,16 @@ namespace NSOOXMLPassword
 
 			if (m_sPassword.empty())
 			{
-				if (!m_pLocker)
+				if (!bIsTemp)
 					NSFile::CFileBinary::Remove(m_sFile);
 				COfficeUtils oCOfficeUtils(NULL);
 				HRESULT hRes = oCOfficeUtils.CompressFileOrDirectory(m_sDirectory, sLockerSavedPath, true);
 				NSDirectory::DeleteDirectory(m_sDirectory);
 
-				if (m_pLocker && (hRes == S_OK))
+				if (bIsTemp)
 				{
-					hRes = m_pLocker->SaveFile(sLockerSavedPath) ? S_OK : S_FALSE;
+					if (hRes == S_OK)
+						hRes = SaveUserFile(sLockerSavedPath) ? S_OK : S_FALSE;
 					NSFile::CFileBinary::Remove(sLockerSavedPath);
 				}
 
@@ -312,7 +329,7 @@ namespace NSOOXMLPassword
 				NSFile::CFileBinary::Remove(sTempFileXml);
 			sTempFileXml += L".xml";
 
-			if (!m_pLocker)
+			if (!bIsTemp)
 				NSFile::CFileBinary::Remove(m_sFile);
 
 			NSStringUtils::CStringBuilder oBuilder;
@@ -341,13 +358,23 @@ namespace NSOOXMLPassword
 			NSFile::CFileBinary::Remove(sTempFile);
 			NSFile::CFileBinary::Remove(sTempFileXml);
 
-			if (0 == nReturnCode && m_pLocker)
+			if (bIsTemp)
 			{
-				nReturnCode = m_pLocker->SaveFile(sLockerSavedPath) ? 0 : 80;
+				if (0 == nReturnCode)
+					nReturnCode = SaveUserFile(sLockerSavedPath) ? 0 : 80;
 				NSFile::CFileBinary::Remove(sLockerSavedPath);
 			}
 
 			return (0 == nReturnCode) ? 0 : 1;
+		}
+
+	private:
+		bool SaveUserFile(const std::wstring& sPlain)
+		{
+			if (!m_pLocker)
+				return NSProtect::Encrypt(sPlain, m_sFile, m_sFile);
+			NSProtect::CTempFile oEncrypted;
+			return !oEncrypted.Path().empty() && NSProtect::Encrypt(sPlain, oEncrypted.Path(), m_sFile) && m_pLocker->SaveFile(oEncrypted.Path());
 		}
 
 	public:
@@ -618,7 +645,7 @@ public:
 		bool bIsCopied = false;
 		if (sLocalFilePath != sDestinationPath)
 		{
-			NSFile::CFileBinary::Copy(sLocalFilePath, sDestinationPath);
+			NSProtect::Copy(sLocalFilePath, sDestinationPath); // decrypts, checked below by the presence of the copy
 			bIsCopied = true;
 		}
 
@@ -1200,7 +1227,7 @@ public:
 		if (m_pManager->m_pInternal->m_pAdditional)
 			m_pManager->m_pInternal->m_pAdditional->CheckSaveStart(m_oInfo.m_sRecoveryDir, m_nTypeEditorFormat);
 
-		int nReturnCode = NSX2T::Convert(sConverterExe, sTempFileForParams, m_pManager, m_pManager->m_pInternal->m_bIsEnableConvertLogs);
+		int nReturnCode = NSX2T::Convert(sConverterExe, sTempFileForParams, m_pManager, m_pManager->m_pInternal->m_bIsEnableConvertLogs, true);
 
 		m_bIsRetina = false;
 
@@ -1226,7 +1253,7 @@ public:
 		}
 		else
 		{
-			if ((m_oInfo.m_nCurrentFileFormat & AVS_OFFICESTUDIO_FILE_IMAGE) != 0)
+			if ((m_oInfo.m_nCurrentFileFormat & AVS_OFFICESTUDIO_FILE_IMAGE) != 0 && 0 == nReturnCode)
 			{
 				if (!bIsAddZipToRasterFormats)
 				{
@@ -1452,7 +1479,8 @@ public:
 		if (m_nOutputFormat == AVS_OFFICESTUDIO_FILE_OTHER_HTMLZIP)
 		{
 			// the html was fully built on the client
-			NSFile::CFileBinary::Copy(m_sRecoverFolder + L"/EditorWithChanges.bin", m_sOutputPath);
+			if (!NSProtect::Save(m_sRecoverFolder + L"/EditorWithChanges.bin", m_sOutputPath))
+				nReturnCode = AVS_FILEUTILS_ERROR_CONVERT;
 		}
 		else
 		{
@@ -1527,7 +1555,7 @@ public:
 			std::wstring sTempFileForParams = m_sRecoverFolder + L"/params_simple_converter.xml";
 			NSFile::CFileBinary::SaveToFile(sTempFileForParams, oBuilder.GetData(), true);
 
-			nReturnCode = NSX2T::Convert(m_pManager->m_oSettings.file_converter_path + L"/x2t", sTempFileForParams, m_pManager, m_bIsLogs);
+			nReturnCode = NSX2T::Convert(m_pManager->m_oSettings.file_converter_path + L"/x2t", sTempFileForParams, m_pManager, m_bIsLogs, true);
 
 			NSFile::CFileBinary::Remove(sTempFileForParams);
 			NSDirectory::DeleteDirectory(sDstTmpDir);
@@ -1664,7 +1692,7 @@ public:
 		std::wstring sTempFileForParams = sDstTmpDir + L"/params.xml";
 		NSFile::CFileBinary::SaveToFile(sTempFileForParams, oBuilder.GetData(), true);
 
-		nReturnCode = NSX2T::Convert(m_pManager->m_oSettings.file_converter_path + L"/x2t", sTempFileForParams, m_pManager);
+		nReturnCode = NSX2T::Convert(m_pManager->m_oSettings.file_converter_path + L"/x2t", sTempFileForParams, m_pManager, false, m_bIsApplyChanges);
 
 		NSFile::CFileBinary::Remove(sTempFileForParams);
 		NSDirectory::DeleteDirectory(sDstTmpDir);
@@ -1776,7 +1804,10 @@ public:
 		{
 			if (oChecker.nFileType == m_nOutputFormat)
 			{
-				NSFile::CFileBinary::Copy(m_sInputFile, m_sOutputFile);
+				const bool bIsCopied = (m_bIsOpenResult || !NSProtect::IsWorkFile(m_sOutputFile)) ?
+					NSProtect::Save(m_sInputFile, m_sOutputFile) : NSFile::CFileBinary::Copy(m_sInputFile, m_sOutputFile);
+				if (!bIsCopied)
+					nReturnCode = AVS_FILEUTILS_ERROR_CONVERT;
 
 				NSDirectory::DeleteDirectory(m_sTempDirectory);
 				m_pEvents->OnFileConvert(nReturnCode, this);
@@ -1824,7 +1855,7 @@ public:
 		std::wstring sTempFileForParams = m_sTempDirectory + L"/params_simple_converter.xml";
 		NSFile::CFileBinary::SaveToFile(sTempFileForParams, oBuilder.GetData(), true);
 
-		nReturnCode = NSX2T::Convert(m_pManager->m_oSettings.file_converter_path + L"/x2t", sTempFileForParams, m_pManager, false);
+		nReturnCode = NSX2T::Convert(m_pManager->m_oSettings.file_converter_path + L"/x2t", sTempFileForParams, m_pManager, false, m_bIsOpenResult);
 
 		NSFile::CFileBinary::Remove(sTempFileForParams);
 		NSDirectory::DeleteDirectory(m_sTempDirectory);
