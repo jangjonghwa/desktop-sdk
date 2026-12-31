@@ -153,6 +153,14 @@ jobs:
           Copy-Item core/build/lib/win_64/ascdocumentscore.dll out/
           Copy-Item (Get-ChildItem desktop-apps/win-linux -Recurse -Filter DesktopEditors.exe | Select-Object -First 1).FullName out/editors.exe
           Copy-Item (Get-ChildItem desktop-apps/win-linux/extras/projicons -Recurse -Filter projicons.exe | Select-Object -First 1).FullName out/DesktopEditors.exe
+          # the start page is the released one, only the logo of its About window is replaced
+          $page = [IO.File]::ReadAllText("$env:APP/index.html"); $logo = [IO.File]::ReadAllText("$PWD/desktop-apps/common/loginpage/res/img/idx-logo.svg")
+          $body = [regex]::Match($logo, '(?s)<svg[^>]*>(.*)</svg>').Groups[1].Value.Trim()
+          $found = [regex]::Matches($page, '(?s)(<symbol id="idx-logo"[^>]*>)(.*?)(</symbol>)')
+          if ($found.Count -ne 1 -or -not $body) { throw "logo not found in index.html" }
+          $g = $found[0].Groups[2]
+          [IO.File]::WriteAllText("$PWD/out/index.html", $page.Substring(0, $g.Index) + $body + $page.Substring($g.Index + $g.Length))
+          Copy-Item desktop-apps/win-linux/res/icons/desktopeditors.ico out/koffice.ico
           # the C++ runtime, so that nothing has to be installed as administrator
           New-Item -ItemType Directory out/crt | Out-Null
           $crt = Get-ChildItem "$env:VCINSTALLDIR/Redist/MSVC" -Recurse -Directory -Filter "Microsoft.VC*.CRT" | Where-Object { $_.FullName -match '\\x64\\' -and $_.FullName -notmatch 'debug|onecore' } | Sort-Object FullName | Select-Object -Last 1
