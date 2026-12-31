@@ -5732,6 +5732,12 @@ virtual bool CanDownload(CefRefPtr<CefBrowser> browser,
 }
 #endif
 
+// made inside the page of an editor (a picture of an object, for example): it would be saved unprotected
+bool IsUnprotectedDownload(const std::wstring& sUrl)
+{
+	return m_pParent->GetType() == cvwtEditor && (0 == sUrl.find(L"blob:") || 0 == sUrl.find(L"data:"));
+}
+
 virtual void OnBeforeDownload(CefRefPtr<CefBrowser> browser,
 							  CefRefPtr<CefDownloadItem> download_item,
 							  const CefString& suggested_name,
@@ -5793,9 +5799,8 @@ virtual void OnBeforeDownload(CefRefPtr<CefBrowser> browser,
 		return;
 	}
 
-	// made inside the page (a picture of an object, for example): it would be saved unprotected.
 	// The download is cancelled when the callback is not called
-	if (m_pParent->GetType() == cvwtEditor && (0 == sUrlOriginal.find(L"blob:") || 0 == sUrlOriginal.find(L"data:") || 0 == sUrl.find(L"blob:") || 0 == sUrl.find(L"data:")))
+	if (IsUnprotectedDownload(sUrlOriginal) || IsUnprotectedDownload(sUrl))
 	{
 		NSProtect::ReportDownloadBlocked();
 		return;
@@ -5971,6 +5976,13 @@ virtual void OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
 
 			return;
 		}
+	}
+
+	if (IsUnprotectedDownload(sUrlOriginal) || IsUnprotectedDownload(sUrl))
+	{
+		if (callback)
+			callback->Cancel();
+		return;
 	}
 
 	// интерфейсные скачивания
