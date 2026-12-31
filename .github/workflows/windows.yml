@@ -51,6 +51,30 @@ jobs:
             if ($_ -match '^([^=]+)=(.*)$' -and [Environment]::GetEnvironmentVariable($Matches[1]) -cne $Matches[2]) { Add-Content $env:GITHUB_ENV "$($Matches[1])=$($Matches[2])" }
           }
           Write-Host "using $ver"
+          # the older toolset has no ATL here, take it from the newest one that has it
+          if (-not ($env:INCLUDE -like "*atlmfc*")) {
+            $atl = Get-ChildItem "$vs\VC\Tools\MSVC" | Sort-Object { [version]$_.Name } -Descending | Where-Object { (Test-Path "$($_.FullName)\atlmfc\include\atlbase.h") -and (Test-Path "$($_.FullName)\atlmfc\lib\x64\atls.lib") } | Select-Object -First 1
+            if (-not $atl) { throw "ATL not found" }
+            "ATL_DIR=$($atl.FullName)\atlmfc" | Add-Content $env:GITHUB_ENV
+          }
+
+      - name: ATL
+        run: |
+          if ($env:ATL_DIR) {
+            $env:INCLUDE = "$($env:INCLUDE.TrimEnd(';'));$env:ATL_DIR\include"; $env:LIB = "$($env:LIB.TrimEnd(';'));$env:ATL_DIR\lib\x64"
+            "INCLUDE=$env:INCLUDE", "LIB=$env:LIB" | Add-Content $env:GITHUB_ENV
+          }
+          Write-Host "ATL: $env:ATL_DIR"
+          Set-Location $env:RUNNER_TEMP
+          @'
+          #include <windows.h>
+          #include <uiautomation.h>
+          #include <atlbase.h>
+          int main() { CComPtr<IUIAutomation> p; CComBSTR b(L"x"); return p || !b; }
+          '@ | Set-Content atl.cpp
+          cl /nologo /std:c++17 /MD /EHsc /DUNICODE /D_UNICODE atl.cpp ole32.lib oleaut32.lib
+          if ($LASTEXITCODE) { exit 1 }
+          ./atl.exe; exit $LASTEXITCODE
 
       - name: Qt
         run: |
@@ -96,6 +120,7 @@ jobs:
           "$t/jom" | Add-Content $env:GITHUB_PATH
 
       - name: Build script
+        id: script
         run: |
           @'
           param([string]$Pro)
@@ -118,6 +143,7 @@ jobs:
       - name: editors
         run: '& "$env:RUNNER_TEMP/build.ps1" desktop-apps/win-linux/ASCDocumentEditor.pro'
       - name: launcher
+        if: ${{ !cancelled() && steps.script.outcome == 'success' }}
         run: '& "$env:RUNNER_TEMP/build.ps1" desktop-apps/win-linux/extras/projicons/ProjIcons.pro'
 
       - name: Collect
