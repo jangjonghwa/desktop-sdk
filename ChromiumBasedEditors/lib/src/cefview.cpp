@@ -5793,6 +5793,14 @@ virtual void OnBeforeDownload(CefRefPtr<CefBrowser> browser,
 		return;
 	}
 
+	// made inside the page (a picture of an object, for example): it would be saved unprotected.
+	// The download is cancelled when the callback is not called
+	if (m_pParent->GetType() == cvwtEditor && (0 == sUrlOriginal.find(L"blob:") || 0 == sUrlOriginal.find(L"data:") || 0 == sUrl.find(L"blob:") || 0 == sUrl.find(L"data:")))
+	{
+		NSProtect::ReportDownloadBlocked();
+		return;
+	}
+
 	// скачивание, которое надо отправлять наверх
 	m_pParent->m_pInternal->m_before_callback = callback;
 	callback->AddRef();

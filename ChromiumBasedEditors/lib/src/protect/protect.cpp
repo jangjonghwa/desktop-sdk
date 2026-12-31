@@ -276,6 +276,10 @@ namespace NSProtect
 		if (!bToWork && IsWorkFile(sFrom) && !IsProtected(sFrom)) return Encrypt(sFrom, sTo, sTo);
 		return Platform::CopyFile(sFrom, sTo);
 	}
+	void ReportDownloadBlocked()
+	{
+		std::thread([] { Platform::ShowError(L"저장하지 않았습니다", L"그림이나 웹 페이지 형식은 암호화할 수 없어 저장하지 않았습니다. 원래 형식이나 PDF로 저장하세요."); }).detach(); // must not block the thread of the window
+	}
 	void ReportImageBlocked()
 	{
 		Platform::ShowError(L"저장하지 못했습니다", L"그림 형식은 암호화할 수 없어 저장하지 않았습니다. PDF나 Office 형식으로 저장하세요.");

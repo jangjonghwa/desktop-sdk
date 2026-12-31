@@ -60,6 +60,7 @@ namespace NSProtect
 
 	// Images have no protected form, so they are not saved.
 	void ReportImageBlocked();
+	void ReportDownloadBlocked();
 
 	// A file in its own temporary folder, readable by this user only. Removed with the object.
 	class CTempFile
