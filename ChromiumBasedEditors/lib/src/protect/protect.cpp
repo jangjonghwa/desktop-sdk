@@ -143,7 +143,7 @@ namespace NSProtect
 			switch (r.Status)
 			{
 			case 0: return NO_CONNECTION;
-			case 400: case 401: return L"사번 또는 비밀번호가 맞지 않습니다.";
+			case 400: case 401: return L"아이디 또는 비밀번호가 맞지 않습니다.";
 			case 429: return L"로그인 실패가 많아 잠시 잠겼습니다. 15분 뒤 다시 시도하세요.";
 			case 502: return L"로그인 서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.";
 			}

@@ -209,7 +209,7 @@ namespace NSProtect { namespace Platform
 		SetWindowLongPtrW(t.Wnd, GWLP_USERDATA, (LONG_PTR)&t);
 		std::wstring sText = L"암호화된 문서를 열고 저장하려면 로그인해야 합니다."; if (0 == c.Server.compare(0, 5, "http:")) sText += L"\n시험용 주소입니다. 실제 비밀번호는 넣지 마세요.";
 		t.Add(L"STATIC", sText.c_str(), SS_NOPREFIX, 0, ID_TEXT); t.Add(L"STATIC", L"", SS_NOPREFIX, 0, ID_NOTE);
-		t.Add(L"STATIC", L"사번", 0, 0, ID_L1); HWND u = t.Add(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, ID_USER); t.Add(L"STATIC", L"비밀번호", 0, 0, ID_L2); HWND p = t.Add(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, WS_EX_CLIENTEDGE, ID_PASS);
+		t.Add(L"STATIC", L"아이디", 0, 0, ID_L1); HWND u = t.Add(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, ID_USER); t.Add(L"STATIC", L"비밀번호", 0, 0, ID_L2); HWND p = t.Add(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, WS_EX_CLIENTEDGE, ID_PASS);
 		t.Add(L"BUTTON", L"로그인", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, IDOK); t.Add(L"BUTTON", L"취소", WS_TABSTOP, 0, IDCANCEL);
 		wchar_t b[128] = L""; DWORD s = sizeof b; RegGetValueW(HKEY_CURRENT_USER, KEY, L"Uid", RRF_RT_REG_SZ, nullptr, b, &s); SetWindowTextW(u, b);
 		t.Layout(); ShowWindow(t.Wnd, SW_SHOW); SetForegroundWindow(t.Wnd); t.Focus = b[0] ? p : u; SetFocus(t.Focus);
