@@ -1,10 +1,14 @@
-> **This is a modified version of ONLYOFFICE desktop-sdk (K-Office fork, changed on 2026-12-31, based on v10.0.0.169).**
+> **This is a modified version of ONLYOFFICE desktop-sdk (K-Office fork, last changed on 2027-01-01, based on v10.0.0.169).**
 > It is not an ONLYOFFICE product and is not supported by Ascensio System SIA. License: GNU AGPL v3, see [LICENSE](LICENSE).
 >
 > Documents are kept encrypted: a server decrypts them when they are opened and encrypts them when they are saved. If it can not, the operation fails and the original file is not changed.
 > The code is in [ChromiumBasedEditors/lib/src/protect](ChromiumBasedEditors/lib/src/protect); the server is set in `protect.ini`, see [protect.ini.example](ChromiumBasedEditors/lib/src/protect/protect.ini.example). Only Windows is implemented.
 >
+> A document that was opened from an encrypted file is only saved in its own format or as PDF. Images and files made inside the editor page (HTML, pictures of objects) are not saved, they can not be encrypted.
+>
 > Spelling: Korean words are always checked with the Korean dictionary, whatever language the document gives them.
+>
+> All changes by version, in Korean: [KOFFICE-CHANGES.md](KOFFICE-CHANGES.md).
 
 [![License](https://img.shields.io/badge/License-GNU%20AGPL%20V3-green.svg?style=flat)](https://www.gnu.org/licenses/agpl-3.0.en.html) ![Platforms Windows | macOS | Linux](https://img.shields.io/badge/Platforms-Window%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat)
 
